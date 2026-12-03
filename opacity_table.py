@@ -20,6 +20,21 @@ class OpacityTable:
             temperature_k, self.temperatures_k, self.coefficients_m_inv[:, band]
         )
 
+    def up_to(self, nu_star_max: float) -> "OpacityTable":
+        """Оставляет полосы, целиком лежащие левее ν*_max (обрезка по частотам)."""
+        keep = self.bands[:, 1] <= nu_star_max + 1e-12
+        if not keep.any():
+            raise ValueError(f"Нет полос с ν* ≤ {nu_star_max}.")
+        return OpacityTable(self.bands[keep], self.temperatures_k,
+                            self.coefficients_m_inv[:, keep])
+
+    def scaled(self, factor: float) -> "OpacityTable":
+        """Все k умножены на factor — фактор «k» многофакторного эксперимента."""
+        if not np.isfinite(factor) or factor <= 0:
+            raise ValueError("Множитель k должен быть положительным.")
+        return OpacityTable(self.bands, self.temperatures_k,
+                            self.coefficients_m_inv * factor)
+
 
 def load_opacity_table(path: Path) -> OpacityTable:
     """Заголовок с интервалами, затем пары строк «температура / ряд k»."""

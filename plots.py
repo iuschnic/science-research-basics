@@ -89,13 +89,16 @@ def _relative_error_percent(reference: NDArray, approx: NDArray) -> NDArray:
 
 
 def save_comparison_plots(
-    exact: TransferResult, approx: TransferResult, output_dir: Path,
-    radius_m: float, frequency_scale_hz: float,
+    exact: TransferResult,
+    approximations: list[tuple[str, str, TransferResult]],
+    output_dir: Path, radius_m: float, frequency_scale_hz: float,
 ) -> None:
-    if not (np.array_equal(exact.nu_star, approx.nu_star)
-            and np.array_equal(exact.radii_m, approx.radii_m)
-            and np.array_equal(exact.tau_radial, approx.tau_radial)):
-        raise ValueError("Для сравнения требуются общие радиусы, частоты и оптическая толщина.")
+    """approximations — список (папка, подпись, результат) приближённых методов."""
+    for _, _, approx in approximations:
+        if not (np.array_equal(exact.nu_star, approx.nu_star)
+                and np.array_equal(exact.radii_m, approx.radii_m)
+                and np.array_equal(exact.tau_radial, approx.tau_radial)):
+            raise ValueError("Для сравнения требуются общие радиусы, частоты и оптическая толщина.")
     mantissa, _, exponent = f"{frequency_scale_hz:g}".partition("e")
     scale_label = mantissa
     if exponent:
@@ -111,10 +114,7 @@ def save_comparison_plots(
         for i, fraction in enumerate(fractions)
     ]
 
-    methods = (
-        ("exact", "Точный метод", exact),
-        ("schuster_schwarzschild", "Шустер — Шварцшильд", approx),
-    )
+    methods = [("exact", "Точный метод", exact), *approximations]
     for folder, label, result in methods:
         method_dir = output_dir / folder
         by_radius = method_dir / "by_radius"
@@ -135,16 +135,18 @@ def save_comparison_plots(
     errors_dir = output_dir / "comparison" / "error_percent"
     values_dir.mkdir(parents=True, exist_ok=True)
     errors_dir.mkdir(parents=True, exist_ok=True)
-    for name, label, reference, approximation in zip(
-        filenames, radius_labels, exact.div_flux, approx.div_flux
-    ):
+    for index, (name, label) in enumerate(zip(filenames, radius_labels)):
+        reference = exact.div_flux[index]
         _save_spectra(
             values_dir / name, nu_star,
-            [("Точный метод", reference), ("Шустер — Шварцшильд", approximation)],
+            [("Точный метод", reference)]
+            + [(method_label, approx.div_flux[index]) for _, method_label, approx in approximations],
             x_label, f"Сравнение дивергенции при {label}",
         )
         _save_spectra(
             errors_dir / name, nu_star,
-            [("ШШ относительно точного", _relative_error_percent(reference, approximation))],
+            [(f"{method_label} относительно точного",
+              _relative_error_percent(reference, approx.div_flux[index]))
+             for _, method_label, approx in approximations],
             x_label, f"Ошибка приближения при {label}", error_plot=True,
         )
